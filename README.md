@@ -4,7 +4,7 @@
 
 深度引导主体选择与自动对焦作为下游应用保留在同一代码库中。
 
-项目边界见 [PROJECT_BOUNDARIES.md](PROJECT_BOUNDARIES.md)：公开模型、数据和标准指标直接使用并引用；统一实验系统、自适应融合、可靠性评分、消融实验和结果分析由本项目完成。主要论文与仓库见 [REFERENCES.md](REFERENCES.md)。
+公开模型、数据和标准指标的来源见 [PROJECT_BOUNDARIES.md](PROJECT_BOUNDARIES.md) 与 [REFERENCES.md](REFERENCES.md)。仓库实现了统一实验流程、五种消融方案和结果汇总；自适应融合是否有效，仍需用带真实深度的数据检验。
 
 > 模型默认输出相对深度，不能直接解释为真实距离。无真实深度标注时，稳定性指标只能衡量预测在扰动前后的变化，不能证明预测更准确。
 
@@ -20,32 +20,30 @@
 
 ## 安装
 
-项目支持 Python 3.10–3.12：
+项目支持 Python 3.10–3.12。Windows 下先确认已安装 Python 3.12（`py -3.12 --version`），再在仓库根目录运行：
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e .
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -e .
 ```
 
 首次推理会从 Hugging Face 下载模型权重。RAW 图像和交互式 Demo 的依赖按需安装：
 
 ```powershell
-pip install -e .[raw]
-pip install -e .[demo]
+.\.venv\Scripts\python.exe -m pip install -e '.[raw]'
+.\.venv\Scripts\python.exe -m pip install -e '.[demo]'
 ```
 
 ## 无标注稳定性实验
 
-将许可使用的 JPG、PNG 图像放入 `data/raw/`。可根据 `data/metadata.example.csv` 添加场景和来源标签。
+将许可使用的 JPG、PNG 图像放入 `data/raw/`。场景和来源标签可按 `data/metadata.example.csv` 填写；有 `data/metadata.csv` 时，可在第一条命令末尾补上 `--metadata data/metadata.csv`。
 
 ```powershell
 depth-wild-perturb `
   --input data/raw `
   --output outputs/dataset `
-  --config configs/experiment.json `
-  --metadata data/metadata.csv
+  --config configs/experiment.json
 
 depth-wild-infer `
   --manifest outputs/dataset/manifest.csv `
@@ -84,25 +82,19 @@ depth-wild-compare `
 
 ## Ground-truth 鲁棒性评测
 
-标准评测使用 NYU Depth V2、KITTI 等带真实深度的数据。清单格式见 `data/ground_truth_manifest.example.csv` 和 `data/benchmark_predictions.example.csv`。
-
-```powershell
-depth-wild-corrupt --input data/benchmark-rgb --output outputs/corruptions --config configs/benchmark.json
-depth-wild-benchmark --predictions data/benchmark_predictions.csv --config configs/benchmark.json --output outputs/benchmark
-depth-wild-benchmark-plot --summary outputs/benchmark/summary.csv --output outputs/benchmark/figures
-```
+带真实深度的评测使用 NYU Depth V2 或 KITTI 的本地文件。`data/ground_truth_manifest.example.csv` 展示输入清单格式；`data/benchmark_predictions.example.csv` 只供单独调用评测命令时参考，不是可直接运行的预测结果。
 
 相对深度模型默认在逆深度空间进行逐图尺度与偏移对齐。比较结果时需保持数据划分、裁剪、对齐协议和输入分辨率一致。
 
 ### 一条命令运行完整实验
 
-准备好 NYU Depth V2 或 KITTI 的本地文件后，复制示例清单并填写路径：
+准备好 NYU Depth V2 或 KITTI 的本地文件后，复制示例清单，逐行填写真实路径并核对 `depth_scale`；示例数据不能直接用于评测：
 
 ```powershell
 Copy-Item data/ground_truth_manifest.example.csv data/ground_truth_manifest.csv
 ```
 
-先使用 `--limit 1` 做冒烟测试：
+先使用 `--limit 2` 检查一张原图和一张低光退化图：
 
 ```powershell
 depth-wild-run `
@@ -110,10 +102,10 @@ depth-wild-run `
   --output outputs/research-smoke `
   --config configs/benchmark.json `
   --device cpu `
-  --limit 1
+  --limit 2
 ```
 
-确认无误后移除 `--limit`。该命令会自动完成：
+确认输出无误后，换一个正式输出目录并移除 `--limit`。该命令会生成：
 
 ```text
 Ground Truth 数据清单
@@ -124,7 +116,7 @@ Ground Truth 数据清单
   → 性能下降、可靠性分组、对比曲线
 ```
 
-每张输入需要三个模型前向过程（原图、增强图、翻转图）。默认每个场景有 19 个输入版本、两个模型，因此 CPU 完整实验会很慢，建议先用少量样本验证，再使用 GPU 或分批执行。
+每张输入需要三个模型前向过程（原图、增强图、翻转图）。默认每个场景有 19 个输入版本、两个模型，因此 CPU 完整实验耗时较长。结果保存在 `outputs/research-smoke/analysis/`；正式实验应记录样本数、硬件和实际耗时。
 
 ## 深度引导自动对焦
 
@@ -166,9 +158,9 @@ dsafe-evaluate-selection `
 ## 测试与代码检查
 
 ```powershell
-pip install -e .[dev]
-pytest
-ruff check .
+.\.venv\Scripts\python.exe -m pip install -e '.[dev]'
+.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m ruff check .
 ```
 
 测试无需下载模型，覆盖扰动确定性、尺寸保持、指标计算、预测融合、ground-truth 评测和主体选择。
